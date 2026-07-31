@@ -10,6 +10,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/hibiken/asynq"
 	"github.com/joho/godotenv"
 
 	"github.com/Oladele-israel/socialmedia-post-automation/internal/auth"
@@ -103,7 +104,7 @@ func main() {
 		log.Fatal(err)
 	}
 
-	redisAddr := redisAddrFromEnv()
+	redisOpt := redisOptFromEnv()
 
 	// ── Auth service (needed for OAuth token lookup) ──────────────────────────
 	// Constructed identically to cmd/api/main.go so both processes share the
@@ -127,7 +128,7 @@ func main() {
 	)
 
 	// ── Worker (Asynq consumer) ──────────────────────────────────────────────
-	worker := scheduler.NewWorker(redisAddr, logger)
+	worker := scheduler.NewWorker(redisOpt, logger)
 	worker.Register(scheduler.TypePublishPost, publishHandler)
 
 	go func() {
@@ -146,9 +147,15 @@ func main() {
 	worker.Shutdown()
 }
 
-// redisAddrFromEnv mirrors the helper in cmd/api/main.go.
+// redisOptFromEnv mirrors the helper in cmd/api/main.go.
 // Both binaries must connect to the same Redis instance.
-func redisAddrFromEnv() string {
+func redisOptFromEnv() asynq.RedisConnOpt {
+	if os.Getenv("APP_ENV") == "production" && os.Getenv("REDIS_URL") != "" {
+		opt, err := asynq.ParseRedisURI(os.Getenv("REDIS_URL"))
+		if err == nil {
+			return opt
+		}
+	}
 	host := os.Getenv("REDIS_HOST")
 	if host == "" {
 		host = "127.0.0.1"
@@ -157,5 +164,8 @@ func redisAddrFromEnv() string {
 	if port == "" {
 		port = "6379"
 	}
-	return host + ":" + port
+	return asynq.RedisClientOpt{
+		Addr:     host + ":" + port,
+		Password: os.Getenv("REDIS_PASSWORD"),
+	}
 }

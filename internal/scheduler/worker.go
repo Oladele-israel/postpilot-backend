@@ -40,9 +40,9 @@ type Worker struct {
 }
 
 // NewWorker builds the Asynq server with production-ready config.
-func NewWorker(redisAddr string, logger *slog.Logger) *Worker {
+func NewWorker(opt asynq.RedisConnOpt, logger *slog.Logger) *Worker {
 	srv := asynq.NewServer(
-		asynq.RedisClientOpt{Addr: redisAddr},
+		opt,
 		asynq.Config{
 			// Concurrency: how many tasks run in parallel.
 			// Publishing tasks are I/O-bound (waiting on LinkedIn API),

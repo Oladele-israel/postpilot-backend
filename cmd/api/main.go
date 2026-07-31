@@ -12,6 +12,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 	chimiddleware "github.com/go-chi/chi/v5/middleware"
+	"github.com/hibiken/asynq"
 	"github.com/joho/godotenv"
 
 	"github.com/Oladele-israel/socialmedia-post-automation/internal/auth"
@@ -44,14 +45,13 @@ func main() {
 	// field), wire a `defer` for it here so the connection pool drains cleanly
 	// on shutdown.
 
-	// asynq only takes a single host:port string, not separate vars, so we
-	// build it from the same REDIS_HOST / REDIS_PORT your cache client uses.
-	redisAddr := redisAddrFromEnv()
+	// asynq setup
+	redisOpt := redisOptFromEnv()
 
 	// schedulerClient is the PRODUCER side of Asynq. The API process only
 	// ever writes tasks into Redis here — it never executes them. Execution
 	// happens in a separate process (cmd/worker), see below.
-	schedulerClient := scheduler.NewClient(redisAddr)
+	schedulerClient := scheduler.NewClient(redisOpt)
 	defer schedulerClient.Close()
 
 	// Auth middleware — built once, passed to any router that needs it
@@ -113,12 +113,15 @@ func main() {
 	}
 }
 
-// redisAddrFromEnv builds a host:port string for asynq from REDIS_HOST /
-// REDIS_PORT. asynq.RedisClientOpt also has a Password field, but
-// scheduler.NewClient / scheduler.NewWorker don't currently accept one —
-// fine while REDIS_PASSWORD is empty, but worth extending those
-// constructors before you set a real password in any non-local environment.
-func redisAddrFromEnv() string {
+// redisOptFromEnv builds connection options for asynq.
+// It uses REDIS_URL in production, otherwise falls back to local vars.
+func redisOptFromEnv() asynq.RedisConnOpt {
+	if os.Getenv("APP_ENV") == "production" && os.Getenv("REDIS_URL") != "" {
+		opt, err := asynq.ParseRedisURI(os.Getenv("REDIS_URL"))
+		if err == nil {
+			return opt
+		}
+	}
 	host := os.Getenv("REDIS_HOST")
 	if host == "" {
 		host = "127.0.0.1"
@@ -127,5 +130,8 @@ func redisAddrFromEnv() string {
 	if port == "" {
 		port = "6379"
 	}
-	return host + ":" + port
+	return asynq.RedisClientOpt{
+		Addr:     host + ":" + port,
+		Password: os.Getenv("REDIS_PASSWORD"),
+	}
 }

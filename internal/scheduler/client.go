@@ -31,9 +31,9 @@ type Client struct {
 
 // NewClient connects to Redis and returns a ready Client.
 // Call Close() when the process shuts down.
-func NewClient(redisAddr string) *Client {
+func NewClient(opt asynq.RedisConnOpt) *Client {
 	return &Client{
-		inner: asynq.NewClient(asynq.RedisClientOpt{Addr: redisAddr}),
+		inner: asynq.NewClient(opt),
 	}
 }
 
