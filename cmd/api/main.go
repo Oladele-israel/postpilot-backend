@@ -80,6 +80,11 @@ func main() {
 	r.Use(chimiddleware.Logger)
 	r.Use(chimiddleware.Recoverer)
 
+	r.Get("/ping", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte("pong"))
+	})
+
 	r.Mount("/api/auth", authHandler.Router(authMiddleware))
 	r.Mount("/api/upload", uploadHandler.Router(authMiddleware))
 	r.Mount("/api", postsHandler.Router(authMiddleware))
