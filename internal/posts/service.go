@@ -164,6 +164,12 @@ func (s *Service) ListPosts(ctx context.Context, userID string, f ListPostsFilte
 	if err != nil {
 		return nil, err
 	}
+	for _, p := range posts {
+		media, err := s.repo.GetPostMedia(ctx, p.ID)
+		if err == nil {
+			p.Media = media
+		}
+	}
 	return &PostsPage{
 		Posts:    posts,
 		Total:    total,

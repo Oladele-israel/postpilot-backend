@@ -15,6 +15,7 @@ import (
 	"github.com/hibiken/asynq"
 	"github.com/joho/godotenv"
 
+	"github.com/Oladele-israel/socialmedia-post-automation/internal/ai"
 	"github.com/Oladele-israel/socialmedia-post-automation/internal/auth"
 	"github.com/Oladele-israel/socialmedia-post-automation/internal/middleware"
 	"github.com/Oladele-israel/socialmedia-post-automation/internal/posts"
@@ -75,6 +76,11 @@ func main() {
 	}
 	uploadHandler := upload.NewHandler(uploadService)
 
+	// Wire up AI writer
+	aiRepo := ai.NewRepository(db)
+	aiService := ai.NewService(aiRepo)
+	aiHandler := ai.NewHandler(aiService)
+
 	r := chi.NewRouter()
 	r.Use(middleware.CORS)
 	r.Use(chimiddleware.Logger)
@@ -87,6 +93,7 @@ func main() {
 
 	r.Mount("/api/auth", authHandler.Router(authMiddleware))
 	r.Mount("/api/upload", uploadHandler.Router(authMiddleware))
+	r.Mount("/api/ai", aiHandler.Router(authMiddleware))
 	r.Mount("/api", postsHandler.Router(authMiddleware))
 
 	port := os.Getenv("PORT")

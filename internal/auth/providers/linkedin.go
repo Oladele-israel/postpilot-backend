@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strings"
 	"time"
 )
 
@@ -25,12 +26,17 @@ func (l *LinkedInProvider) Name() Platform {
 
 // GetAuthURL builds the LinkedIn OAuth authorization URL
 func (l *LinkedInProvider) GetAuthURL(state string) string {
+	scopes := strings.Trim(strings.TrimSpace(os.Getenv("LINKEDIN_SCOPES")), `"'`)
+	if scopes == "" {
+		scopes = "openid profile email w_member_social"
+	}
+
 	params := url.Values{}
 	params.Set("response_type", "code")
 	params.Set("client_id", os.Getenv("LINKEDIN_CLIENT_ID"))
 	params.Set("redirect_uri", os.Getenv("LINKEDIN_REDIRECT_URL"))
 	params.Set("state", state)
-	params.Set("scope", os.Getenv("LINKEDIN_SCOPES"))
+	params.Set("scope", scopes)
 
 	return "https://www.linkedin.com/oauth/v2/authorization?" + params.Encode()
 }
