@@ -136,6 +136,58 @@ func (r *RedisClient) DeleteOAuthState(ctx context.Context, state string) error 
 }
 
 // ─────────────────────────────────────────
+// Rate Limiting & Idempotency methods
+// ─────────────────────────────────────────
+
+// RateLimit implements a rolling sliding-window rate limiter using Redis ZSET.
+// Key format: "ratelimit:<resource>:<identifier>"
+func (r *RedisClient) RateLimit(ctx context.Context, key string, limit int64, window time.Duration) (allowed bool, remaining int64, resetSec int64, err error) {
+	redisKey := fmt.Sprintf("ratelimit:%s", key)
+	now := time.Now()
+	nowUnix := now.UnixNano()
+	clearBefore := now.Add(-window).UnixNano()
+
+	pipe := r.client.Pipeline()
+	pipe.ZRemRangeByScore(ctx, redisKey, "-inf", fmt.Sprintf("%d", clearBefore))
+	pipe.ZAdd(ctx, redisKey, redis.Z{Score: float64(nowUnix), Member: nowUnix})
+	pipe.ZCard(ctx, redisKey)
+	pipe.Expire(ctx, redisKey, window)
+
+	cmds, err := pipe.Exec(ctx)
+	if err != nil && err != redis.Nil {
+		// Fail open on Redis error so system stays functional
+		return true, limit, int64(window.Seconds()), nil
+	}
+
+	count := cmds[2].(*redis.IntCmd).Val()
+	remaining = limit - count
+	if remaining < 0 {
+		remaining = 0
+	}
+
+	allowed = count <= limit
+	resetSec = int64(window.Seconds())
+
+	return allowed, remaining, resetSec, nil
+}
+
+// GetIdempotencyRecord fetches cached HTTP response payload for an Idempotency-Key
+func (r *RedisClient) GetIdempotencyRecord(ctx context.Context, key string) (string, error) {
+	redisKey := fmt.Sprintf("idempotency:%s", key)
+	val, err := r.client.Get(ctx, redisKey).Result()
+	if err == redis.Nil {
+		return "", nil // Not cached yet
+	}
+	return val, err
+}
+
+// SetIdempotencyRecord locks and caches an HTTP response payload for an Idempotency-Key
+func (r *RedisClient) SetIdempotencyRecord(ctx context.Context, key string, payload string, ttl time.Duration) error {
+	redisKey := fmt.Sprintf("idempotency:%s", key)
+	return r.client.Set(ctx, redisKey, payload, ttl).Err()
+}
+
+// ─────────────────────────────────────────
 // Helper
 // ─────────────────────────────────────────
 

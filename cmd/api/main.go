@@ -98,6 +98,11 @@ func main() {
 	aiService := ai.NewService(aiRepo)
 	aiHandler := ai.NewHandler(aiService)
 
+	// Rate Limiters & Idempotency Middlewares
+	generalRateLimiter := middleware.RateLimiter(redisClient, 100, time.Minute)
+	aiRateLimiter := middleware.RateLimiter(redisClient, 15, time.Minute)
+	idempotencyMiddleware := middleware.Idempotency(redisClient)
+
 	r := chi.NewRouter()
 	r.Use(middleware.CORS)
 	r.Use(middleware.RequestLogger)
@@ -111,10 +116,22 @@ func main() {
 	// Swagger Interactive API Docs Route
 	r.Get("/swagger/*", httpSwagger.WrapHandler)
 
-	r.Mount("/api/auth", authHandler.Router(authMiddleware))
-	r.Mount("/api/upload", uploadHandler.Router(authMiddleware))
-	r.Mount("/api/ai", aiHandler.Router(authMiddleware))
-	r.Mount("/api", postsHandler.Router(authMiddleware))
+	// API Routes Grouped with Rate Limiting & Idempotency
+	r.Group(func(r chi.Router) {
+		r.Use(generalRateLimiter)
+		r.Use(idempotencyMiddleware)
+
+		r.Mount("/api/auth", authHandler.Router(authMiddleware))
+		r.Mount("/api/upload", uploadHandler.Router(authMiddleware))
+		r.Mount("/api", postsHandler.Router(authMiddleware))
+	})
+
+	r.Group(func(r chi.Router) {
+		r.Use(aiRateLimiter)
+		r.Use(idempotencyMiddleware)
+
+		r.Mount("/api/ai", aiHandler.Router(authMiddleware))
+	})
 
 	port := os.Getenv("PORT")
 	if port == "" {
