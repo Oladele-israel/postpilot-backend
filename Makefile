@@ -17,6 +17,12 @@ DB_URL=postgres://$(DB_USER):$(DB_PASSWORD)@$(DB_HOST):$(DB_PORT)/$(DB_NAME)?ssl
 # APPLICATION
 # ─────────────────────────────────────────
 
+## swagger: dynamically generate OpenAPI/Swagger documentation from code annotations
+swagger:
+	@echo "📜 Generating Swagger documentation from Go comments..."
+	@go run github.com/swaggo/swag/cmd/swag init -g cmd/api/main.go --parseDependency --parseInternal
+	@echo "✅ Swagger documentation updated in docs/"
+
 ## run: start the application
 run:
 	@echo "🚀 Starting server..."

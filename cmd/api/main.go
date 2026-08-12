@@ -1,4 +1,20 @@
-// cmd/api/main.go
+// @title           PostPilot Social Media Automation API
+// @version         1.0.0
+// @description     Production-Grade Backend REST API for AI Content Generation, Multi-Platform Asynchronous Publishing, OAuth Connections, and Media Vault.
+// @termsOfService  https://postpilot.app/terms
+
+// @contact.name   PostPilot Engineering Team
+// @contact.url    https://github.com/Oladele-israel/socialmedia-post-automation
+// @contact.email  engineering@postpilot.app
+
+// @host      localhost:8080
+// @BasePath  /
+
+// @securityDefinitions.apikey BearerAuth
+// @in header
+// @name Authorization
+// @description Type 'Bearer <your_token>' to authenticate requests.
+
 package main
 
 import (
@@ -14,7 +30,9 @@ import (
 	chimiddleware "github.com/go-chi/chi/v5/middleware"
 	"github.com/hibiken/asynq"
 	"github.com/joho/godotenv"
+	httpSwagger "github.com/swaggo/http-swagger/v2"
 
+	_ "github.com/Oladele-israel/socialmedia-post-automation/docs"
 	"github.com/Oladele-israel/socialmedia-post-automation/internal/ai"
 	"github.com/Oladele-israel/socialmedia-post-automation/internal/auth"
 	"github.com/Oladele-israel/socialmedia-post-automation/internal/middleware"
@@ -23,6 +41,7 @@ import (
 	"github.com/Oladele-israel/socialmedia-post-automation/internal/upload"
 	"github.com/Oladele-israel/socialmedia-post-automation/pkg/cache"
 	"github.com/Oladele-israel/socialmedia-post-automation/pkg/database"
+	"github.com/Oladele-israel/socialmedia-post-automation/pkg/logger"
 )
 
 func main() {
@@ -30,32 +49,31 @@ func main() {
 		log.Println("no .env file found, relying on environment variables")
 	}
 
+	// Initialize structured Logger (JSON in production, text in dev)
+	appLogger := logger.Init()
+	appLogger.Info("Initializing PostPilot Backend Server...")
+
 	// ── Infrastructure ──────────────────────────────────────────
 	db, err := database.New()
 	if err != nil {
+		appLogger.Error("Failed to connect to PostgreSQL database", "error", err)
 		log.Fatal(err)
 	}
 	defer db.Close()
 
 	redisClient, err := cache.NewRedisClient()
 	if err != nil {
+		appLogger.Error("Failed to connect to Redis cache", "error", err)
 		log.Fatal(err)
 	}
-	// NOTE: *cache.RedisClient doesn't currently expose a Close() method.
-	// If pkg/cache later adds one (or has an exported underlying *redis.Client
-	// field), wire a `defer` for it here so the connection pool drains cleanly
-	// on shutdown.
 
 	// asynq setup
 	redisOpt := redisOptFromEnv()
 
-	// schedulerClient is the PRODUCER side of Asynq. The API process only
-	// ever writes tasks into Redis here — it never executes them. Execution
-	// happens in a separate process (cmd/worker), see below.
 	schedulerClient := scheduler.NewClient(redisOpt)
 	defer schedulerClient.Close()
 
-	// Auth middleware — built once, passed to any router that needs it
+	// Auth middleware
 	authMiddleware := middleware.RequireAuth(redisClient)
 
 	// Wire up auth
@@ -63,8 +81,7 @@ func main() {
 	authService := auth.NewService(authRepo, redisClient)
 	authHandler := auth.NewHandler(authService)
 
-	// Wire up posts — the service needs the scheduler client so CreatePost /
-	// PublishNow can actually enqueue background work.
+	// Wire up posts
 	postsRepo := posts.NewRepository(db)
 	postsService := posts.NewService(postsRepo, schedulerClient)
 	postsHandler := posts.NewHandler(postsService)
@@ -72,7 +89,7 @@ func main() {
 	cloudinaryURL := os.Getenv("CLOUDINARY_URL")
 	uploadService, err := upload.NewService(cloudinaryURL)
 	if err != nil {
-		log.Println("WARNING: Failed to initialize cloudinary:", err)
+		appLogger.Warn("Failed to initialize Cloudinary service", "error", err)
 	}
 	uploadHandler := upload.NewHandler(uploadService)
 
@@ -83,13 +100,16 @@ func main() {
 
 	r := chi.NewRouter()
 	r.Use(middleware.CORS)
-	r.Use(chimiddleware.Logger)
+	r.Use(middleware.RequestLogger)
 	r.Use(chimiddleware.Recoverer)
 
 	r.Get("/ping", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		w.Write([]byte("pong"))
 	})
+
+	// Swagger Interactive API Docs Route
+	r.Get("/swagger/*", httpSwagger.WrapHandler)
 
 	r.Mount("/api/auth", authHandler.Router(authMiddleware))
 	r.Mount("/api/upload", uploadHandler.Router(authMiddleware))

@@ -61,6 +61,18 @@ func (h *Handler) Router(authMiddleware func(http.Handler) http.Handler) chi.Rou
 // Auth Handlers
 // ─────────────────────────────────────────
 
+// Register registers a new user account.
+// @Summary      Register User
+// @Description  Register a new user account with email, password, and full name
+// @Tags         Authentication
+// @Accept       json
+// @Produce      json
+// @Param        input  body      RegisterInput  true  "Registration Payload"
+// @Success      201    {object}  AuthResponse
+// @Failure      400    {object}  map[string]string
+// @Failure      409    {object}  map[string]string
+// @Failure      422    {object}  map[string]interface{}
+// @Router       /api/auth/register [post]
 func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 	var input RegisterInput
 
@@ -83,6 +95,17 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 	respond(w, http.StatusCreated, result)
 }
 
+// Login authenticates a user and returns JWT access + refresh tokens.
+// @Summary      Login User
+// @Description  Authenticate user credentials and return JWT Access + Refresh tokens
+// @Tags         Authentication
+// @Accept       json
+// @Produce      json
+// @Param        input  body      LoginInput  true  "Login Credentials"
+// @Success      200    {object}  AuthResponse
+// @Failure      401    {object}  map[string]string
+// @Failure      422    {object}  map[string]interface{}
+// @Router       /api/auth/login [post]
 func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 	var input LoginInput
 
@@ -105,6 +128,16 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 	respond(w, http.StatusOK, result)
 }
 
+// Refresh exchanges a valid refresh token for a new token pair.
+// @Summary      Refresh Tokens
+// @Description  Exchange a valid Refresh Token for a new Access + Refresh Token pair
+// @Tags         Authentication
+// @Accept       json
+// @Produce      json
+// @Param        input  body      RefreshInput  true  "Refresh Token Payload"
+// @Success      200    {object}  AuthResponse
+// @Failure      401    {object}  map[string]string
+// @Router       /api/auth/refresh [post]
 func (h *Handler) Refresh(w http.ResponseWriter, r *http.Request) {
 	var input RefreshInput
 
@@ -127,6 +160,17 @@ func (h *Handler) Refresh(w http.ResponseWriter, r *http.Request) {
 	respond(w, http.StatusOK, result)
 }
 
+// Logout revokes the active user session.
+// @Summary      Logout User
+// @Description  Revoke current user session and invalidate refresh token in Redis
+// @Tags         Authentication
+// @Security     BearerAuth
+// @Accept       json
+// @Produce      json
+// @Param        input  body      RefreshInput  true  "Refresh Token Payload"
+// @Success      200    {object}  map[string]string
+// @Failure      401    {object}  map[string]string
+// @Router       /api/auth/logout [post]
 func (h *Handler) Logout(w http.ResponseWriter, r *http.Request) {
 	var input LogoutInput
 
@@ -154,6 +198,16 @@ func (h *Handler) Logout(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// Me returns the profile of the logged in user.
+// @Summary      Get Current User Profile
+// @Description  Get profile details of the currently authenticated user
+// @Tags         Authentication
+// @Security     BearerAuth
+// @Produce      json
+// @Success      200    {object}  User
+// @Failure      401    {object}  map[string]string
+// @Failure      404    {object}  map[string]string
+// @Router       /api/auth/me [get]
 func (h *Handler) Me(w http.ResponseWriter, r *http.Request) {
 	userID := middleware.GetUserID(r)
 
