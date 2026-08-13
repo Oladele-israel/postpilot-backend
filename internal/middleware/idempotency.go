@@ -36,6 +36,16 @@ func (r *responseRecorder) Write(b []byte) (int, error) {
 	return r.ResponseWriter.Write(b)
 }
 
+func (r *responseRecorder) Flush() {
+	if flusher, ok := r.ResponseWriter.(http.Flusher); ok {
+		flusher.Flush()
+	}
+}
+
+func (r *responseRecorder) Unwrap() http.ResponseWriter {
+	return r.ResponseWriter
+}
+
 // Idempotency middleware enforces idempotent execution for mutating requests (POST, PUT, PATCH, DELETE).
 // If a request includes an `Idempotency-Key` header, subsequent identical requests will return the cached response immediately.
 func Idempotency(redisClient *cache.RedisClient) func(http.Handler) http.Handler {
@@ -43,6 +53,12 @@ func Idempotency(redisClient *cache.RedisClient) func(http.Handler) http.Handler
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			// Only apply to mutating HTTP methods
 			if r.Method != http.MethodPost && r.Method != http.MethodPut && r.Method != http.MethodPatch && r.Method != http.MethodDelete {
+				next.ServeHTTP(w, r)
+				return
+			}
+
+			// Streaming / SSE endpoints should not be buffered for idempotency replay
+			if r.Header.Get("Accept") == "text/event-stream" || r.URL.Path == "/api/ai/generate" {
 				next.ServeHTTP(w, r)
 				return
 			}

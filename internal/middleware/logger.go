@@ -32,6 +32,16 @@ func (r *responseWriterInterceptor) Write(b []byte) (int, error) {
 	return n, err
 }
 
+func (r *responseWriterInterceptor) Flush() {
+	if flusher, ok := r.ResponseWriter.(http.Flusher); ok {
+		flusher.Flush()
+	}
+}
+
+func (r *responseWriterInterceptor) Unwrap() http.ResponseWriter {
+	return r.ResponseWriter
+}
+
 // RequestLogger is an HTTP middleware that injects X-Request-ID and logs request latencies and status codes.
 func RequestLogger(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
